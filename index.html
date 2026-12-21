@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07060d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hypnose">
+<meta name="description" content="En hypnotisk lyd. Tryk på afspil, luk øjnene og lyt.">
+<meta property="og:title" content="Hypnotisk lyd">
+<meta property="og:description" content="Tryk på afspil, luk øjnene og lyt.">
+<title>Hypnotisk lyd</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="app" class="loading">
+  <div class="orb" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header>
+    <h1 id="title">Hypnotisk lyd</h1>
+    <p>Tryk på afspil, luk øjnene og lyt.</p>
+  </header>
+
+  <section class="player">
+    <button id="play" aria-label="Afspil">
+      <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48"/></svg>
+      <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"/></svg>
+      <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>
+    </button>
+    <div class="time"><span id="elapsed">0:00</span><span class="sep">/</span><span id="total">--:--</span></div>
+  </section>
+
+  <section class="speed">
+    <div class="speed-head"><span>Hastighed</span><b id="speedVal">1×</b></div>
+    <input id="speed" type="range" min="0" max="1000" value="0" step="1" aria-label="Hastighed">
+    <div class="speed-scale"><span style="left:0">1×</span><span style="left:62.4%">10×</span><span style="left:100%">40×</span></div>
+  </section>
+</main>
+
+<!-- Skjult: hold 1 sek. på overskriften -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><span></span><b>Vælg sang</b><button id="sheetDone">Færdig</button></div>
+    <input id="q" type="search" placeholder="Sang eller kunstner" autocomplete="off" autocorrect="off" spellcheck="false">
+    <ul id="results"></ul>
+    <p id="now" class="dim"></p>
+    <p id="diag" class="dim small"></p>
+  </div>
+</div>
+
+<script src="stretch.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

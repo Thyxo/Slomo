@@ -1,0 +1,5 @@
+{
+  "name": "slomo",
+  "private": true,
+  "scripts": { "test": "node test/stretch.test.js" }
+}
