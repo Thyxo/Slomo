@@ -39,12 +39,16 @@ class SlomoEngine {
     this.seed = 12345;
   }
 
+  // Ny lyd: samme relative sted fortsætter (skift af sang mens der spilles)
   setData(data) {
+    const frac = this.data ? this.pos / this.data.length : 0;
+    const dfrac = this.data ? this.dpos / this.data.length : 0;
     this.data = data && data.length > this.N ? data : null;
-    this.pos = 0;
+    const L = this.data ? this.data.length : 0;
+    this.pos = Math.floor(frac * L) % (L || 1);
+    this.dpos = Math.floor(dfrac * L) % (L || 1);
     this.acc.fill(0);
     this.readyAt = this.H;
-    this.mix = 0;
   }
 
   // Hastighed 1…max. ramp = sekunder til at nå målet (0 = straks).

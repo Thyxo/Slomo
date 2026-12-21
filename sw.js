@@ -1,5 +1,5 @@
 // Network-first med cache som offline-fallback. Hæv VERSION, når filer ændres.
-const VERSION = 'slomo-v1';
+const VERSION = 'slomo-v2';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'stretch.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).catch(() => {})); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

@@ -46,7 +46,7 @@
     nodeReady = (async () => {
       if (ctx.audioWorklet && window.AudioWorkletNode) {
         try {
-          await ctx.audioWorklet.addModule('stretch.js?v=1');
+          await ctx.audioWorklet.addModule('stretch.js?v=2');
           node = new AudioWorkletNode(ctx, 'slomo', { numberOfInputs: 0, outputChannelCount: [2] });
           node.port.onmessage = (ev) => { engineState = ev.data; };
           node.connect(gainNode);
@@ -95,7 +95,9 @@
       const buf = await new Promise((ok, bad) => ctx.decodeAudioData(raw, ok, bad));
       if (loadingKey !== key) return; // en nyere sang er på vej
       const data = mono(buf);
+      if (playing) { fade(0, 0.2); await new Promise((ok) => setTimeout(ok, 220)); }
       send({ data, speed }, [data.buffer]);
+      if (playing) fade(1, 0.6);
       currentKey = key;
       ready = true;
       engineState = { speed, elapsed: 0, total: buf.duration * (CONFIG.max / speed), mix: 0 };
@@ -211,6 +213,7 @@
       loadTrack('id:' + m.id, `${CONFIG.relay}/music/audio?id=${encodeURIComponent(m.id)}`);
       $('now').textContent = `Nu: ${m.title} – ${m.artist}` + (m.q ? ` (skrevet: "${m.q}")` : '');
     }
+    if (!sheet.hidden && !$('q').value.trim()) showList(altsOf(m), m && m.q);
     const c = roomState.slomoCmd;
     if (c && c.id && !handled.has(c.id) && typeof c.at === 'number' && c.at > loadedAt - 2000) {
       handled.add(c.id);
@@ -258,8 +261,13 @@
   function openSheet() {
     openedAt = Date.now();
     sheet.hidden = false;
+    $('q').value = '';
+    const m = roomState.music;
+    showList(altsOf(m), m && m.q);
     diag();
   }
+  // De 5 bud fra relæet (tilskueren kan have trykket på et af Spotifys forslag)
+  const altsOf = (m) => (m && Array.isArray(m.alts) ? m.alts : []);
   $('sheetDone').addEventListener('click', () => { if (Date.now() - openedAt > 1000) sheet.hidden = true; });
   function diag(extra) {
     $('diag').textContent = `Rum ${CONFIG.room} · relæ ${sseOk ? 'live' : 'henter'} · ${ctx ? ctx.sampleRate + ' Hz' : 'lyd ikke startet'}` + (engine ? ' · fallback' : '') + (extra ? ' · ' + extra : '');
@@ -273,27 +281,33 @@
       try {
         const r = await fetch(`${CONFIG.relay}/music/search?q=${encodeURIComponent(q)}&limit=8`);
         const { tracks } = await r.json();
-        const ul = $('results');
-        ul.innerHTML = '';
-        for (const t of tracks) {
-          const li = document.createElement('li');
-          const img = document.createElement('img');
-          img.src = t.art.replace('600x600', '100x100');
-          img.alt = '';
-          const div = document.createElement('div');
-          div.textContent = t.title;
-          const small = document.createElement('small');
-          small.textContent = t.artist;
-          div.appendChild(small);
-          li.append(img, div);
-          li.addEventListener('click', () => pick(t, q));
-          ul.appendChild(li);
-        }
+        showList(tracks, q);
       } catch { diag('søgning fejlede'); }
     }, 300);
   });
+  function showList(tracks, q) {
+    const ul = $('results');
+    ul.innerHTML = '';
+    const cur = roomState.music && roomState.music.id;
+    for (const t of tracks) {
+      const li = document.createElement('li');
+      const img = document.createElement('img');
+      img.src = (t.art || '').replace('600x600', '100x100');
+      img.alt = '';
+      const div = document.createElement('div');
+      div.textContent = (t.id === cur ? '✓ ' : '') + t.title;
+      const small = document.createElement('small');
+      small.textContent = t.artist;
+      div.appendChild(small);
+      li.append(img, div);
+      li.addEventListener('click', () => pick(t, q || t.title));
+      ul.appendChild(li);
+    }
+  }
   function pick(t, q) {
-    const music = { q, at: Date.now(), src: 'slomo', ok: true, id: t.id, title: t.title, artist: t.artist, album: t.album, art: t.art, preview: t.preview, ms: t.ms };
+    const old = roomState.music;
+    const alts = altsOf(old).length ? altsOf(old) : [];
+    const music = { q, at: Date.now(), src: 'slomo', ok: true, id: t.id, title: t.title, artist: t.artist, album: t.album || '', art: t.art || '', alts };
     fetch(`${base}?c=Slomo`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ music }) }).catch(() => {});
     onState({ ...roomState, music });
     sheet.hidden = true;
