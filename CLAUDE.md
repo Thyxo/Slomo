@@ -6,7 +6,7 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 
 ## Byg og udgiv
 
-- Statisk, ingen build. Lokalt: `python3 -m http.server 8000` (`?src=fil.wav` afspiller en lokal fil uden relæ). Push til `main` udgiver på Vercel (https://slomo.vercel.app). **Hæv `VERSION` i `sw.js` og `?v=` på worklet-modulet i `app.js`, når filer ændres.**
+- Statisk, ingen build. Lokalt: `python3 -m http.server 8000` (`?src=fil.wav` afspiller en lokal fil uden relæ). Push til `main` udgiver på Vercel (https://hypnotisk-lyd.vercel.app). **Hæv `VERSION` i `sw.js` og `?v=` på worklet-modulet i `app.js`, når filer ændres.**
 - Test: `npm test` (lydmotoren i Node).
 
 ## Arkitektur

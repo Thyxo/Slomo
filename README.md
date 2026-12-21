@@ -2,7 +2,7 @@
 
 **Hypnotisk lyd**: en hjemmeside med én afspilknap. Tilskueren hører en drømmende, "hypnotisk" lyd. Den er i virkeligheden den sang, de selv valgte, strakt 40 gange. Når de skruer farten op til 40×, høres sangen.
 
-Live: https://slomo.vercel.app
+Live: https://hypnotisk-lyd.vercel.app
 
 ## Rutinen
 
