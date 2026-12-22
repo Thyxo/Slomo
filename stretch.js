@@ -4,7 +4,7 @@
 //
 // Samme fil bruges tre steder:
 //   - som AudioWorklet-modul (registerProcessor findes)
-//   - som almindeligt <script> (fallback med ScriptProcessor): window.SlomoEngine
+//   - som almindeligt <script> (fallback med ScriptProcessor): window.SlomoMixer
 //   - i Node-testen: module.exports
 
 class SlomoEngine {
@@ -39,16 +39,16 @@ class SlomoEngine {
     this.seed = 12345;
   }
 
-  // Ny lyd: samme relative sted fortsætter (skift af sang mens der spilles)
-  setData(data) {
-    const frac = this.data ? this.pos / this.data.length : 0;
-    const dfrac = this.data ? this.dpos / this.data.length : 0;
+  // Ny lyd fra et bestemt sted (sekunder). phase forskyder FFT-rammerne, så to motorer ikke regner samtidig.
+  setData(data, atSec = 0, phase = this.H) {
     this.data = data && data.length > this.N ? data : null;
-    const L = this.data ? this.data.length : 0;
-    this.pos = Math.floor(frac * L) % (L || 1);
-    this.dpos = Math.floor(dfrac * L) % (L || 1);
+    const L = this.data ? this.data.length : 1;
+    this.pos = Math.floor(atSec * this.sr) % L;
+    this.dpos = this.pos;
     this.acc.fill(0);
-    this.readyAt = this.H;
+    this.ready.fill(0);
+    this.readyAt = phase;
+    this.mix = 0;
   }
 
   // Hastighed 1…max. ramp = sekunder til at nå målet (0 = straks).
@@ -144,17 +144,78 @@ class SlomoEngine {
   }
 }
 
+// To motorer, så en ny sang kan glide ind over den gamle (lige kraftigt hele vejen).
+class SlomoMixer {
+  constructor(sampleRate, opts = {}) {
+    this.sr = sampleRate;
+    this.cur = new SlomoEngine(sampleRate, opts);
+    this.next = new SlomoEngine(sampleRate, opts);
+    this.next.seed = 987654;
+    this.key = null;      // den sang, der spiller helt alene
+    this.nextKey = null;  // den, der er på vej ind
+    this.x = 0;           // hvor langt overgangen er (0…1)
+    this.step = 0;
+    this.pending = null;
+    this.tmp = new Float32Array(4096);
+  }
+
+  setTrack(data, key, fade = 0) {
+    const c = this.cur;
+    if (!c.data || !fade) {
+      const sec = c.data ? c.pos / c.sr : 0;
+      c.setData(data, sec); // tiden på skærmen løber videre
+      if (c.speed >= c.max * 0.999) c.mix = 1;
+      this.key = key; this.nextKey = null; this.x = 0; this.pending = null; this.next.data = null;
+      return;
+    }
+    if (this.nextKey != null) { this.pending = { data, key, fade }; return; } // vent på den igangværende
+    this.begin(data, key, fade);
+  }
+
+  begin(data, key, fade) {
+    const c = this.cur, n = this.next;
+    n.setData(data, (c.mix >= 1 ? c.dpos : c.pos) / c.sr, (c.readyAt + (c.H >> 1)) % c.H);
+    n.speed = c.speed; n.target = c.target; n.rampPerSample = c.rampPerSample;
+    if (c.speed >= c.max * 0.999) n.mix = 1;
+    this.nextKey = key; this.x = 0; this.step = 1 / (fade * this.sr);
+  }
+
+  setSpeed(s, ramp) { this.cur.setSpeed(s, ramp); this.next.setSpeed(s, ramp); }
+
+  render(out, n = out.length) {
+    this.cur.render(out, n);
+    if (this.nextKey == null) return;
+    const t = this.tmp;
+    this.next.render(t, n);
+    let x = this.x;
+    for (let i = 0; i < n; i++) {
+      x = Math.min(1, x + this.step);
+      const a = (x * x * (3 - 2 * x)) * Math.PI / 2; // blød start og slut, samme styrke undervejs
+      const s = out[i] * Math.cos(a) + t[i] * Math.sin(a);
+      out[i] = s > 1 ? 1 : s < -1 ? -1 : s;
+    }
+    this.x = x;
+    if (x >= 1) {
+      const old = this.cur;
+      this.cur = this.next; this.next = old; old.data = null;
+      this.key = this.nextKey; this.nextKey = null; this.x = 0;
+      if (this.pending) { const p = this.pending; this.pending = null; this.begin(p.data, p.key, p.fade); }
+    }
+  }
+
+  state() { return { ...this.cur.state(), key: this.key, nextKey: this.nextKey, fade: this.x }; }
+}
+
 if (typeof registerProcessor === 'function') {
   registerProcessor('slomo', class extends AudioWorkletProcessor {
     constructor() {
       super();
-      this.e = new SlomoEngine(sampleRate);
+      this.e = new SlomoMixer(sampleRate);
       this.n = 0;
       this.port.onmessage = (ev) => {
         const m = ev.data;
-        if (m.data) this.e.setData(m.data);
         if (m.speed != null) this.e.setSpeed(m.speed, m.ramp || 0);
-        if (m.pos != null && this.e.data) this.e.pos = m.pos * this.e.data.length;
+        if (m.data) this.e.setTrack(m.data, m.key, m.fade || 0);
       };
     }
     process(_in, outputs) {
@@ -166,7 +227,7 @@ if (typeof registerProcessor === 'function') {
     }
   });
 } else if (typeof module === 'object' && module.exports) {
-  module.exports = { SlomoEngine };
+  module.exports = { SlomoEngine, SlomoMixer };
 } else if (typeof window === 'object') {
-  window.SlomoEngine = SlomoEngine;
+  window.SlomoMixer = SlomoMixer;
 }

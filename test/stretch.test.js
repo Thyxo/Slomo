@@ -1,6 +1,6 @@
 // node test/stretch.test.js
 const assert = require('assert');
-const { SlomoEngine } = require('../stretch.js');
+const { SlomoEngine, SlomoMixer } = require('../stretch.js');
 const sr = 44100;
 const data = new Float32Array(sr * 2);
 for (let i = 0; i < data.length; i++) data[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / sr);
@@ -38,4 +38,35 @@ e.setSpeed(1, 0.5);
 e.render(new Float32Array(sr));
 assert.strictEqual(e.speed, 1);
 assert(e.mix === 0);
+
+// overgang mellem to sange: samme styrke hele vejen, tiden løber videre, og den nye er alene til sidst
+for (const speed of [1, 40]) {
+  const mk = (hz, sec) => { const d = new Float32Array(sr * sec); for (let i = 0; i < d.length; i++) d[i] = 0.2 * Math.sin(2 * Math.PI * hz * i / sr) + 0.1 * Math.sin(2 * Math.PI * hz * 1.5 * i / sr); return d; };
+  const m = new SlomoMixer(sr);
+  m.setSpeed(speed, 0);
+  const A = mk(330, 6), B = mk(523, 9);
+  m.setTrack(A, 'a', 0);
+  m.render(new Float32Array(sr * 3));
+  const before = m.state().elapsed;
+  m.setTrack(B, 'b', 4);
+  m.setTrack(mk(700, 5), 'c', 2); // kommer midt i overgangen: venter
+  assert.strictEqual(m.state().key, 'a');
+  assert.strictEqual(m.state().nextKey, 'b');
+  const lv = [], block = new Float32Array(128);
+  let jump = 0, last = null;
+  for (let s = 0; s < 8; s++) {
+    let sum = 0, n = 0;
+    for (let i = 0; i < sr / 2; i += 128) { m.render(block); for (const v of block) { if (last !== null) jump = Math.max(jump, Math.abs(v - last)); last = v; sum += v * v; n++; } }
+    lv.push(Math.sqrt(sum / n));
+  }
+  console.log(speed + '×: styrke under skift', lv.map((v) => v.toFixed(3)).join(' '), 'største spring', jump.toFixed(3));
+  assert(Math.min(...lv) > 0.09 && Math.max(...lv) < 0.24, 'jævn styrke');
+  assert(jump < 0.12, 'ingen klik');
+  for (let i = 0; i < sr * 0.1; i += 128) m.render(block);
+  assert.strictEqual(m.state().key, 'b');
+  assert.strictEqual(m.state().nextKey, 'c');
+  assert(Math.abs(m.state().elapsed - before - 4.1) < 0.3 || speed === 40, 'tiden springer ikke');
+  for (let i = 0; i < sr * 2.1; i += 128) m.render(block);
+  assert.strictEqual(m.state().key, 'c');
+}
 console.log('ok');

@@ -9,6 +9,9 @@
     relay: 'https://relay-production-03f5.up.railway.app',
     room: (params.get('r') || 'keys').toLowerCase(),
     max: 40,
+    fadeSlow: 12, // sek. overgang, mens lyden er langsom
+    fadeFast: 4, // sek. overgang, når farten er skruet op (sangen kan genkendes)
+    freshMs: 30 * 60000, // en sang, der er skrevet for længere siden, hører til et gammelt show
   };
   const testSrc = params.get('src'); // egen lydfil (til test)
   const fixedQ = params.get('q'); // sang i URL'en i stedet for relæet
@@ -21,7 +24,11 @@
   // ---------- lyd ----------
   let ctx = null, node = null, engine = null, analyser = null, gainNode = null;
   let ready = false, playing = false, wantPlay = false;
-  let currentKey = null, loadingKey = null;
+  let currentKey = null, loadingKey = null; // sendt til motoren / på vej fra nettet
+  let heardKey = null, heardSince = 0; // den sang, der faktisk høres (overgangen er færdig)
+  const DEFAULT_KEY = 'standard';
+  const tracks = { [DEFAULT_KEY]: { title: 'Hypnotisk lyd', artist: '', typed: false, tone: 0 } };
+  let toneCount = 0;
   let engineState = { speed: 1, elapsed: 0, total: 0, mix: 0 };
   let speed = 1;
 
@@ -46,21 +53,21 @@
     nodeReady = (async () => {
       if (ctx.audioWorklet && window.AudioWorkletNode) {
         try {
-          await ctx.audioWorklet.addModule('stretch.js?v=2');
+          await ctx.audioWorklet.addModule('stretch.js?v=3');
           node = new AudioWorkletNode(ctx, 'slomo', { numberOfInputs: 0, outputChannelCount: [2] });
-          node.port.onmessage = (ev) => { engineState = ev.data; };
+          node.port.onmessage = (ev) => { gotState(ev.data); };
           node.connect(gainNode);
           return;
         } catch (e) { console.warn('worklet', e); }
       }
       // Fallback: ScriptProcessor på hovedtråden
-      engine = new window.SlomoEngine(ctx.sampleRate, { max: CONFIG.max });
+      engine = new window.SlomoMixer(ctx.sampleRate, { max: CONFIG.max });
       node = ctx.createScriptProcessor(4096, 0, 2);
       node.onaudioprocess = (ev) => {
         const L = ev.outputBuffer.getChannelData(0);
         engine.render(L);
         ev.outputBuffer.getChannelData(1).set(L);
-        engineState = engine.state();
+        gotState(engine.state());
       };
       node.connect(gainNode);
     })();
@@ -69,48 +76,114 @@
 
   function send(msg, transfer) {
     if (engine) {
-      if (msg.data) engine.setData(msg.data);
       if (msg.speed != null) engine.setSpeed(msg.speed, msg.ramp || 0);
+      if (msg.data) engine.setTrack(msg.data, msg.key, msg.fade || 0);
     } else if (node && node.port) node.port.postMessage(msg, transfer || []);
   }
 
   function mono(buf) {
     const n = buf.length, out = new Float32Array(n), ch = buf.numberOfChannels;
     for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
-    // Normalisér let, så alle sange ligger på samme niveau
-    let peak = 0;
-    for (let i = 0; i < n; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
-    if (peak > 0.01) { const g = Math.min(4, 0.9 / peak); for (let i = 0; i < n; i++) out[i] *= g; }
+    return level(out);
+  }
+
+  // Samme lydstyrke (RMS) på alle sange, så et skift ikke kan høres på styrken
+  function level(out) {
+    let peak = 0, sum = 0;
+    for (let i = 0; i < out.length; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; sum += a * a; }
+    const rms = Math.sqrt(sum / out.length);
+    if (rms > 0.001) { const g = Math.min(0.15 / rms, 0.95 / peak); for (let i = 0; i < out.length; i++) out[i] *= g; }
     return out;
   }
 
-  async function loadTrack(key, url) {
-    if (key === currentKey || key === loadingKey) return;
-    loadingKey = key;
-    setupContext();
-    try {
-      const [res] = await Promise.all([fetch(url), setupNode()]);
-      if (!res.ok) throw new Error('lyd ' + res.status);
-      const raw = await res.arrayBuffer();
-      const buf = await new Promise((ok, bad) => ctx.decodeAudioData(raw, ok, bad));
-      if (loadingKey !== key) return; // en nyere sang er på vej
-      const data = mono(buf);
-      if (playing) { fade(0, 0.2); await new Promise((ok) => setTimeout(ok, 220)); }
-      send({ data, speed }, [data.buffer]);
-      if (playing) fade(1, 0.6);
-      currentKey = key;
-      ready = true;
-      engineState = { speed, elapsed: 0, total: buf.duration * (CONFIG.max / speed), mix: 0 };
-      updateUI();
+  // Giv motoren en ny lyd. Spiller der noget, glider den ind over den gamle.
+  function play(key, data) {
+    const fadeSec = playing ? (speed > 8 ? CONFIG.fadeFast : CONFIG.fadeSlow) : 0;
+    const dur = data.length / ctx.sampleRate;
+    currentKey = key;
+    ready = true;
+    send({ data, key, speed, fade: fadeSec }, [data.buffer]);
+    if (!fadeSec) gotState({ speed, elapsed: engineState.elapsed || 0, total: dur * (CONFIG.max / speed), mix: 0, key, nextKey: null });
+    updateUI();
+    if (wantPlay && !playing) start();
+  }
+
+  function gotState(st) {
+    // en besked sendt, før motoren fik den nye lyd, må ikke melde den gamle sang igen
+    if (!playing && st.key !== currentKey) return;
+    engineState = st;
+    if (st.key && st.key !== heardKey) {
+      heardKey = st.key;
+      heardSince = Date.now();
+      app.dataset.tone = (tracks[heardKey] || {}).tone || 0; // farven skifter: ny sang er helt inde
       status();
-      if (wantPlay) start();
-    } catch (e) {
-      console.warn('loadTrack', e);
-      diag('Fejl: ' + e.message);
-    } finally {
-      if (loadingKey === key) loadingKey = null;
     }
   }
+
+  async function loadTrack(key, url, info) {
+    if (key === currentKey) { loadingKey = null; return; }
+    if (key === loadingKey) return;
+    loadingKey = key;
+    setupContext();
+    for (let attempt = 0; attempt < 4 && loadingKey === key; attempt++) {
+      try {
+        const [res] = await Promise.all([fetch(url), setupNode()]);
+        if (!res.ok) throw new Error('lyd ' + res.status);
+        const raw = await res.arrayBuffer();
+        const buf = await new Promise((ok, bad) => ctx.decodeAudioData(raw, ok, bad));
+        if (loadingKey !== key) return; // en nyere sang er på vej
+        if (!tracks[key]) tracks[key] = { ...info, tone: 1 + (toneCount++ % 2) }; // grøn, rav, grøn …
+        loadingKey = null;
+        play(key, mono(buf));
+        return;
+      } catch (e) {
+        console.warn('loadTrack', e);
+        diag('Fejl: ' + e.message);
+        await new Promise((ok) => setTimeout(ok, 1200 * (attempt + 1)));
+      }
+    }
+    if (loadingKey === key) loadingKey = null;
+  }
+
+  // ---------- standardlyden: et lille roligt klaverstykke, der laves på telefonen (kræver ikke net) ----------
+  // 24 sek. = 16:00 på skærmen ved 1×. Sange er ca. 30 sek. = 20:00, så længden viser også, om der er skiftet.
+  async function loadDefault() {
+    if (currentKey === DEFAULT_KEY) return;
+    loadingKey = null;
+    setupContext();
+    const sr = ctx.sampleRate, dur = 24;
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const o = new OC(1, dur * sr, sr);
+    const bus = o.createBiquadFilter();
+    bus.type = 'lowpass'; bus.frequency.value = 3600; bus.connect(o.destination);
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const note = (m, t, len, vol, type, attack) => {
+      if (t >= dur) return;
+      const osc = o.createOscillator(), g = o.createGain();
+      osc.type = type; osc.frequency.value = hz(m);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + len);
+      osc.connect(g); g.connect(bus);
+      osc.start(t); osc.stop(Math.min(dur, t + len));
+    };
+    const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 69]]; // Am7 F C G
+    const tune = [76, 74, 72, 71, 72, 69, 67, 64, 76, 79, 76, 74, 71, 74, 72, 71];
+    for (let bar = 0; bar < 8; bar++) {
+      const t = bar * 3, c = chords[bar % 4];
+      note(c[0] - 12, t, 3, 0.3, 'triangle', 0.02);
+      c.forEach((m) => note(m, t, 3.2, 0.09, 'triangle', 0.35));
+      for (let i = 0; i < 8; i++) note(c[[0, 2, 1, 3, 2, 1, 3, 2][i]] + 12, t + i * 0.375, 1.4, 0.13, 'triangle', 0.008);
+      for (let i = 0; i < 2; i++) { note(tune[bar * 2 + i], t + i * 1.5, 2.2, 0.2, 'sine', 0.012); note(tune[bar * 2 + i] + 12, t + i * 1.5, 1, 0.05, 'sine', 0.008); }
+    }
+    const done = new Promise((ok) => { o.oncomplete = (e) => ok(e.renderedBuffer); });
+    o.startRendering();
+    const [buf] = await Promise.all([done, setupNode()]);
+    if (currentKey) { if (!wantDefault) return; } // en rigtig sang nåede først
+    wantDefault = false;
+    play(DEFAULT_KEY, level(new Float32Array(buf.getChannelData(0))));
+  }
+  let wantDefault = false;
 
   function fade(to, sec) {
     const t = ctx.currentTime;
@@ -189,7 +262,6 @@
   const lvlData = new Uint8Array(256);
   let lvl = 1;
   setInterval(() => {
-    if (engine) engineState = engine.state();
     if (analyser && playing) {
       analyser.getByteTimeDomainData(lvlData);
       let s = 0;
@@ -206,22 +278,26 @@
   let roomState = {};
   const handled = new Set(JSON.parse(sessionStorage.getItem('slomo_done') || '[]'));
 
+  let ignoreBefore = 0; // sange skrevet før en nulstilling
   function onState(state) {
     roomState = state || {};
-    const m = roomState.music;
-    if (!testSrc && !fixedQ && m && m.ok && m.id) {
-      loadTrack('id:' + m.id, `${CONFIG.relay}/music/audio?id=${encodeURIComponent(m.id)}`);
-      $('now').textContent = `Nu: ${m.title} – ${m.artist}` + (m.q ? ` (skrevet: "${m.q}")` : '');
-    }
-    if (!sheet.hidden && !$('q').value.trim()) showList(altsOf(m), m && m.q);
     const c = roomState.slomoCmd;
     if (c && c.id && !handled.has(c.id) && typeof c.at === 'number' && c.at > loadedAt - 2000) {
       handled.add(c.id);
       sessionStorage.setItem('slomo_done', JSON.stringify([...handled].slice(-30)));
+      if (c.reset) { ignoreBefore = c.at; wantDefault = true; loadDefault(); }
       if (c.speed != null) setSpeed(+c.speed, +c.ramp || 0);
       if (c.play === true && ctx && ctx.state === 'running') start();
       if (c.play === false) pause();
     }
+    const m = roomState.music;
+    const fresh = m && m.at > ignoreBefore && Date.now() - m.at < CONFIG.freshMs;
+    if (!testSrc && !fixedQ && fresh && m.ok && m.id) {
+      wantDefault = false;
+      loadTrack('id:' + m.id, `${CONFIG.relay}/music/audio?id=${encodeURIComponent(m.id)}`, { title: m.title, artist: m.artist, typed: true });
+      $('now').textContent = `Valgt: ${m.title} – ${m.artist}` + (m.q ? ` (skrevet: "${m.q}")` : '');
+    }
+    if (!sheet.hidden && !$('q').value.trim()) showList(altsOf(m), m && m.q);
   }
 
   let es = null, sseOk = false;
@@ -239,18 +315,34 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!es || es.readyState === 2) connect(); poll(); } });
 
-  // Status til dashboardet / andre apps (feltet "slomo")
+  // Status til uret, dashboardet og andre apps (feltet "slomo"): hvilken sang der høres lige nu
+  const dev = Math.random().toString(36).slice(2, 8);
   let statusTimer = null, lastStatus = 0;
+  function statusBody() {
+    const t = tracks[heardKey] || {};
+    const r = (x) => Math.round((x || 0) * 10) / 10;
+    return JSON.stringify({ slomo: {
+      state: playing ? 'spiller' : wantPlay ? 'venter' : heardKey ? 'pause' : 'henter', speed: r(speed), track: heardKey,
+      title: t.title || '', artist: t.artist || '', typed: !!t.typed, since: heardSince,
+      elapsed: r(engineState.elapsed), total: r(engineState.total), dev, at: Date.now(),
+    } });
+  }
   function status() {
+    // En side, der bare ligger åben, må ikke overskrive den telefon, der spiller
+    const o = roomState.slomo;
+    if (!playing && o && o.state === 'spiller' && o.dev !== dev && Date.now() - o.at < CONFIG.freshMs) return;
     clearTimeout(statusTimer);
-    const wait = Math.max(0, 1000 - (Date.now() - lastStatus));
     statusTimer = setTimeout(() => {
       lastStatus = Date.now();
-      const state = playing ? 'spiller' : wantPlay ? 'venter' : ready ? 'klar' : 'henter';
-      const body = JSON.stringify({ slomo: { state, speed: Math.round(speed * 10) / 10, track: currentKey, at: Date.now() } });
-      fetch(`${base}?c=Slomo`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body }).catch(() => {});
-    }, wait);
+      fetch(`${base}?c=Slomo`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: statusBody() }).catch(() => {});
+    }, Math.max(30, 1000 - (Date.now() - lastStatus)));
   }
+  window.addEventListener('pagehide', () => {
+    if (!playing) return;
+    pause();
+    clearTimeout(statusTimer);
+    try { navigator.sendBeacon(`${base}?c=Slomo`, statusBody()); } catch { /* */ }
+  });
 
   // ---------- skjult ark: hold 1 sek. på overskriften ----------
   const sheet = $('sheet');
@@ -314,8 +406,9 @@
   }
 
   // ---------- start ----------
-  if (testSrc) loadTrack('src:' + testSrc, testSrc);
-  else if (fixedQ) loadTrack('q:' + fixedQ, `${CONFIG.relay}/music/audio?q=${encodeURIComponent(fixedQ)}`);
+  if (testSrc) loadTrack('src:' + testSrc, testSrc, { title: testSrc, artist: '', typed: true });
+  else if (fixedQ) loadTrack('q:' + fixedQ, `${CONFIG.relay}/music/audio?q=${encodeURIComponent(fixedQ)}`, { title: fixedQ, artist: '', typed: true });
+  else loadDefault();
   connect();
   poll();
   setInterval(poll, 4000);
