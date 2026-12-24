@@ -54,7 +54,7 @@
     nodeReady = (async () => {
       if (ctx.audioWorklet && window.AudioWorkletNode) {
         try {
-          await ctx.audioWorklet.addModule('stretch.js?v=3');
+          await ctx.audioWorklet.addModule('stretch.js?v=4');
           node = new AudioWorkletNode(ctx, 'slomo', { numberOfInputs: 0, outputChannelCount: [2] });
           node.port.onmessage = (ev) => { gotState(ev.data); };
           node.connect(gainNode);
@@ -77,6 +77,7 @@
 
   function send(msg, transfer) {
     if (engine) {
+      if (msg.restart) engine.restart();
       if (msg.speed != null) engine.setSpeed(msg.speed, msg.ramp || 0);
       if (msg.data) engine.setTrack(msg.data, msg.key, msg.fade || 0);
     } else if (node && node.port) node.port.postMessage(msg, transfer || []);
@@ -231,15 +232,30 @@
     if (s < 9.95) return (Math.round(s * 10) / 10).toString().replace('.', ',') + '×';
     return Math.round(s) + '×';
   }
-  function setSpeed(s, ramp = 0, fromSlider = false) {
+  // restart: lyden begynder forfra (0:00). Ved 40× starter motoren selv den ægte lyd fra starten.
+  function setSpeed(s, ramp = 0, fromSlider = false, restart = false) {
+    const old = engineState.speed || speed;
     speed = Math.min(CONFIG.max, Math.max(1, s));
-    send({ speed, ramp });
+    send({ speed, ramp, restart });
     if (!fromSlider) slider.value = toSlider(speed);
-    if (!ramp) engineState = { ...engineState, speed };
+    // på pause melder motoren ikke noget: regn tiderne om her
+    if (!ramp || !playing) engineState = { ...engineState, speed, elapsed: engineState.elapsed * old / speed, total: engineState.total * old / speed };
+    if (restart) engineState = { ...engineState, elapsed: 0 };
     updateUI();
     status();
   }
-  slider.addEventListener('input', () => setSpeed(toSpeed(+slider.value), 0.15, true));
+  // Skubbes farten frem, starter lyden forfra: én gang pr. træk, og først når det tydeligt går opad
+  let dragLow = null; // laveste fart i dette træk. 0 = allerede startet forfra
+  const dragEnd = () => { dragLow = null; };
+  slider.addEventListener('pointerdown', dragEnd);
+  slider.addEventListener('change', dragEnd);
+  slider.addEventListener('input', () => {
+    const s = toSpeed(+slider.value);
+    if (dragLow === null) dragLow = speed;
+    const restart = dragLow > 0 && s > dragLow * 1.05;
+    dragLow = restart || !dragLow ? 0 : Math.min(dragLow, s);
+    setSpeed(s, 0.15, true, restart);
+  });
 
   // ---------- visning ----------
   function fmtTime(sec) {
@@ -287,7 +303,7 @@
       handled.add(c.id);
       sessionStorage.setItem('slomo_done', JSON.stringify([...handled].slice(-30)));
       if (c.reset) { ignoreBefore = c.at; wantDefault = true; loadDefault(); }
-      if (c.speed != null) setSpeed(+c.speed, +c.ramp || 0);
+      if (c.speed != null) setSpeed(+c.speed, +c.ramp || 0, false, +c.speed > speed);
       if (c.play === true && ctx && ctx.state === 'running') start();
       if (c.play === false) pause();
     }

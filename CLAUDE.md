@@ -17,6 +17,8 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 - `app.js` – UI, lyd (decodeAudioData → mono → motoren), relæ (SSE + polling), status `slomo` (titel, kunstner, `typed`, `since` = hvornår den blev hørt; læses af SecretKeys-uret), kommandoer `slomoCmd` (`reset` = standardlyd), skjult søgeark.
 - Relæet (`NoterPlus/relay/server.ts`) har musik-kanalen: `/music/search`, `/music/audio` (proxy med CORS, iTunes-smagsprøver) og feltet `music`, som relæet selv udfylder ud fra SecretKeys' `google {via:"keys"}`.
 
+- Fremad på hastigheden = forfra (ejerens ønske): `restart` én gang pr. træk, og motoren sætter altid positionen til 0, når den ægte lyd toner ind ved 40×.
+
 ## Hemmelig styring
 
 - Hold 1 sek. på overskriften → søg/vælg sang (skriver `music` i rummet).

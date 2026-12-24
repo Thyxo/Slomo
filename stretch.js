@@ -59,6 +59,9 @@ class SlomoEngine {
     this.rampPerSample = d / (ramp * this.sr) || 0;
   }
 
+  // Tilbage til 0:00. Klikker ikke: de strakte rammer har tilfældige faser og ligger over hinanden.
+  restart() { if (this.mix === 0) this.pos = 0; }
+
   get stretch() { return this.max / this.speed; }
   get duration() { return this.data ? this.data.length / this.sr : 0; }
 
@@ -119,7 +122,7 @@ class SlomoEngine {
         if (this.speed === this.target) this.rampPerSample = 0;
       }
       const full = this.speed >= this.max * 0.999;
-      if (full && this.mix === 0) this.dpos = this.pos; // ægte lyd starter, hvor vi er
+      if (full && this.mix === 0) this.dpos = this.pos = 0; // den ægte lyd høres altid fra starten
       this.mix = full ? Math.min(1, this.mix + fade) : Math.max(0, this.mix - fade);
       let s = 0;
       if (this.mix < 1) {
@@ -181,6 +184,7 @@ class SlomoMixer {
   }
 
   setSpeed(s, ramp) { this.cur.setSpeed(s, ramp); this.next.setSpeed(s, ramp); }
+  restart() { this.cur.restart(); this.next.restart(); }
 
   render(out, n = out.length) {
     this.cur.render(out, n);
@@ -214,6 +218,7 @@ if (typeof registerProcessor === 'function') {
       this.n = 0;
       this.port.onmessage = (ev) => {
         const m = ev.data;
+        if (m.restart) this.e.restart();
         if (m.speed != null) this.e.setSpeed(m.speed, m.ramp || 0);
         if (m.data) this.e.setTrack(m.data, m.key, m.fade || 0);
       };
