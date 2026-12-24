@@ -6,10 +6,10 @@ Live: https://hypnotisk-lyd.vercel.app
 
 ## Rutinen
 
-1. Åbn siden og tryk afspil. Uden en sang spiller standardlyden (violet, 16:00), så der altid er noget at høre.
+1. Åbn siden og tryk afspil. Uden en sang spiller standardlyden (`0:12 / 16:00`), så der altid er noget at høre.
 2. Tilskueren søger frit efter en sang i Spotify (på din telefon med **SecretKeys**-tastaturet, rum `keys`).
 3. Tastaturet sender teksten til relæet, og relæet finder den mest populære sang, der passer. Lyden glider umærkeligt over på 12 sek. (4 sek. ved høj fart).
-4. **Tegn på, at sangen er inde:** kuglen er blevet grøn (næste sang: gul, så grøn igen), og længden er ca. 20:00. Farven skifter først, når den gamle lyd er helt væk. Uret (SecretKeys, urskive "Musik") viser sangens navn og vibrerer én gang.
+4. **Tegn på, at sangen er inde:** skråstregen mellem tiderne er blevet til en prik (`0:25 · 20:00`), næste sang giver en tankestreg (`–`), så prik igen. Farverne ændrer sig aldrig. Tegnet skifter først, når den gamle lyd er helt væk. Uret (SecretKeys, urskive "Musik") viser sangens navn og vibrerer én gang.
 5. Bed dem skrue hastigheden op. Ved 40× tones der over i den ægte sang.
 
 Backup: hold 1 sek. på overskriften "Hypnotisk lyd" → søg og vælg sangen selv. Andre rum: `?r=rum` (URL'en ryddes med det samme). Fast sang: `?q=sangnavn`. Næste tilskuer: "Standardlyd" på dashboardet. En sang, der er over 30 min. gammel, når siden åbnes, bruges ikke.

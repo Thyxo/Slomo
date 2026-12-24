@@ -32,18 +32,6 @@ main {
 @keyframes spin { to { rotate: 360deg; } }
 .playing .orb i { opacity: .75; }
 
-/* Farven fortæller magikeren, hvad der spiller: lilla = standardlyd, grøn/rav = en skrevet sang er helt inde */
-.orb { opacity: 1; transition: opacity 2.5s ease; }
-.orb.green, .orb.amber { opacity: 0; }
-main[data-tone="1"] .orb, main[data-tone="2"] .orb { opacity: 0; }
-main[data-tone="1"] .orb.green, main[data-tone="2"] .orb.amber { opacity: 1; }
-main[data-tone="1"] { --accent: #34d399; }
-main[data-tone="2"] { --accent: #fbbf24; }
-.orb.green i { background: conic-gradient(from 0deg, #064e3b, #0f766e, #10b981, #0e7490, #064e3b); }
-.orb.green i:nth-child(3) { background: radial-gradient(circle, #a7f3d0 0%, #059669 45%, transparent 70%); }
-.orb.amber i { background: conic-gradient(from 0deg, #7c2d12, #b45309, #f59e0b, #9f1239, #7c2d12); }
-.orb.amber i:nth-child(3) { background: radial-gradient(circle, #fde68a 0%, #d97706 45%, transparent 70%); }
-
 header { position: relative; text-align: center; }
 h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 header p { margin: 6px 0 0; color: var(--dim); font-size: 15px; }
@@ -67,7 +55,7 @@ header p { margin: 6px 0 0; color: var(--dim); font-size: 15px; }
 .waiting #play .ring { opacity: 1; }
 
 .time { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 15px; letter-spacing: .02em; }
-.time .sep { margin: 0 6px; opacity: .6; }
+.time .sep { display: inline-block; width: 18px; text-align: center; opacity: .6; } /* tegnet er magikerens kendetegn, se app.js */
 
 .speed { position: relative; width: min(100%, 360px); }
 .speed-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--dim); font-size: 14px; margin-bottom: 10px; }

@@ -17,10 +17,8 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main id="app" class="loading" data-tone="0">
+<main id="app" class="loading">
   <div class="orb" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="orb green" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="orb amber" aria-hidden="true"><i></i><i></i><i></i></div>
 
   <header>
     <h1 id="title">Hypnotisk lyd</h1>
@@ -33,7 +31,7 @@
       <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"/></svg>
       <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></svg>
     </button>
-    <div class="time"><span id="elapsed">0:00</span><span class="sep">/</span><span id="total">--:--</span></div>
+    <div class="time"><span id="elapsed">0:00</span><span class="sep" id="sep">/</span><span id="total">--:--</span></div>
   </section>
 
   <section class="speed">

@@ -27,8 +27,9 @@
   let currentKey = null, loadingKey = null; // sendt til motoren / på vej fra nettet
   let heardKey = null, heardSince = 0; // den sang, der faktisk høres (overgangen er færdig)
   const DEFAULT_KEY = 'standard';
-  const tracks = { [DEFAULT_KEY]: { title: 'Hypnotisk lyd', artist: '', typed: false, tone: 0 } };
-  let toneCount = 0;
+  const tracks = { [DEFAULT_KEY]: { title: 'Hypnotisk lyd', artist: '', typed: false, sign: 0 } };
+  let signCount = 0;
+  const SIGNS = ['/', '·', '–']; // tegnet mellem tiderne: standardlyd, skrevet sang, næste skrevne sang
   let engineState = { speed: 1, elapsed: 0, total: 0, mix: 0 };
   let speed = 1;
 
@@ -115,7 +116,7 @@
     if (st.key && st.key !== heardKey) {
       heardKey = st.key;
       heardSince = Date.now();
-      app.dataset.tone = (tracks[heardKey] || {}).tone || 0; // farven skifter: ny sang er helt inde
+      $('sep').textContent = SIGNS[(tracks[heardKey] || {}).sign || 0]; // diskret tegn: ny sang er helt inde
       status();
     }
   }
@@ -132,7 +133,7 @@
         const raw = await res.arrayBuffer();
         const buf = await new Promise((ok, bad) => ctx.decodeAudioData(raw, ok, bad));
         if (loadingKey !== key) return; // en nyere sang er på vej
-        if (!tracks[key]) tracks[key] = { ...info, tone: 1 + (toneCount++ % 2) }; // grøn, rav, grøn …
+        if (!tracks[key]) tracks[key] = { ...info, sign: 1 + (signCount++ % 2) }; // · – · …
         loadingKey = null;
         play(key, mono(buf));
         return;

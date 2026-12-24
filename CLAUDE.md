@@ -12,7 +12,7 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 ## Arkitektur
 
 - `stretch.js` – `SlomoEngine`: Paulstretch-agtig strækning (√Hann-vindue, FFT, tilfældige faser, overlap-add, N ≈ 0,17 s). Hastighed 1…40 (1 = 40 gange langsommere). Ved 40× crossfade til den ægte lyd fra samme sted. Samme fil er AudioWorklet (`registerProcessor('slomo')`), `<script>`-fallback (ScriptProcessor) og Node-modul.
-- `SlomoMixer` (i `stretch.js`): to motorer og en blød overgang (lige stor effekt). `key` skifter først, når den gamle lyd er helt væk; farve, længde og status følger `key`.
+- `SlomoMixer` (i `stretch.js`): to motorer og en blød overgang (lige stor effekt). `key` skifter først, når den gamle lyd er helt væk; tegnet mellem tiderne (`SIGNS`), længde og status følger `key`.
 - Standardlyden laves i browseren (`loadDefault`, OfflineAudioContext, ingen fil). Al lyd justeres til samme styrke (`level`).
 - `app.js` – UI, lyd (decodeAudioData → mono → motoren), relæ (SSE + polling), status `slomo` (titel, kunstner, `typed`, `since` = hvornår den blev hørt; læses af SecretKeys-uret), kommandoer `slomoCmd` (`reset` = standardlyd), skjult søgeark.
 - Relæet (`NoterPlus/relay/server.ts`) har musik-kanalen: `/music/search`, `/music/audio` (proxy med CORS, iTunes-smagsprøver) og feltet `music`, som relæet selv udfylder ud fra SecretKeys' `google {via:"keys"}`.
@@ -23,6 +23,7 @@ Basis og fælles regler: https://github.com/Thyxo/Thyxo (guides/magi.md, guides/
 
 ## Nemme at ødelægge
 
+- Intet synligt må skifte, når sangen skifter, ud over tegnet mellem tiderne og længden (ejerens ønske: ingen farveskift).
 - Tilskueren må aldrig se sangens navn: ingen titel i siden, `mediaSession` siger "Hypnotisk lyd".
 - iOS: `navigator.audioSession.type = 'playback'` (ellers er Web Audio tavs med lydløs-knappen), og `ctx.resume()` skal ske i selve trykket.
 - Lyden skal decodes, derfor kommer den via relæets `/music/audio` (Apples CDN giver ikke CORS).
