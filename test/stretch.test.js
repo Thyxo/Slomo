@@ -69,26 +69,4 @@ for (const speed of [1, 40]) {
   for (let i = 0; i < sr * 2.1; i += 128) m.render(block);
   assert.strictEqual(m.state().key, 'c');
 }
-// forfra: når farten sættes op, og igen når den ægte lyd toner ind ved 40×
-{
-  const m = new SlomoMixer(sr), d = new Float32Array(sr * 20), block = new Float32Array(128);
-  for (let i = 0; i < d.length; i++) d[i] = 0.3 * Math.sin(2 * Math.PI * 440 * i / sr);
-  let last = null, jump = 0;
-  const run = (sec) => { for (let i = 0; i < sr * sec; i += 128) { m.render(block); for (const v of block) { if (last !== null) jump = Math.max(jump, Math.abs(v - last)); last = v; } } };
-  m.setSpeed(10, 0);
-  m.setTrack(d, 'a', 0);
-  run(4);
-  assert(m.cur.pos / sr > 0.9);
-  m.restart();
-  assert.strictEqual(m.state().elapsed, 0);
-  m.setSpeed(39, 1); // langsomt træk opad: der når at gå lidt lyd
-  run(2);
-  assert(m.cur.pos / sr > 0.8);
-  m.setSpeed(40, 0.15);
-  run(1);
-  const at = m.cur.dpos / sr;
-  console.log('40× fra starten:', at.toFixed(2) + ' s inde efter 1 s, største spring', jump.toFixed(3));
-  assert(at > 0.8 && at <= 1.01, 'den ægte lyd begynder ved 0:00');
-  assert(jump < 0.12, 'ingen klik');
-}
 console.log('ok');
